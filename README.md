@@ -43,7 +43,7 @@ The completed free-data run reconstructed historical S&P 500 membership using ex
 - **20,940 membership snapshots**;
 - **46 exact cutoff dates**.
 
-This is intentionally labelled a **free-data approximation, not CRSP-quality data**. Important caveats remain: ticker is not a permanent security identifier; some historical securities are missing from Yahoo; there is no authoritative CRSP-style `DLRET`; historical sector and market-cap information is incomplete; ADV60 is used as a practical liquidity/size proxy; and historical data availability can create residual survivorship/data-availability bias.
+This is intentionally labelled a **free-data approximation, not CRSP-quality data**. Important caveats remain: ticker is not a permanent security identifier. Some historical securities are missing from Yahoo. There is no authoritative CRSP-style `DLRET`; historical sector and market-cap information is incomplete. ADV60 is used as a practical liquidity/size proxy. And historical data availability can create residual survivorship/data-availability bias.
 
 A later licensed-data replication would strengthen the academic version, but it is not required to debug or validate the numerical research design.
 
