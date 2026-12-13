@@ -1,110 +1,55 @@
-# MVSK out-of-sample portfolio optimization stress test
+# MVSK out-of-sample portfolio optimization: v17 solver audit
 
-This repository studies whether higher-moment portfolio optimization (mean-variance-skewness-kurtosis, **MVSK**) improves out-of-sample portfolio performance once the experiment is made harder to game: persistent random universes, point-in-time index membership, transaction costs, multiple portfolio sizes/horizons, placebo tests, bootstrap inference, and explicit numerical diagnostics.
+This repository documents a numerical audit of a completed out-of-sample backtest (v17) that compares mean-variance-skewness-kurtosis (MVSK) portfolio optimization with mean-variance (MV) and related controls on S&P 500 stocks. The audit found that the multistart safeguard of the nonconvex MVSK optimizer was much weaker than intended. The v17 strategy results are therefore not reported here and should not be cited as evidence for or against MVSK.
 
-## Current scientific status
+The repository contains the audit write-up and its outputs only. The backtest code, the data cache and the v17 checkpoints are not included, so the numbers below can be checked against the committed CSV but cannot be regenerated from this repository.
 
-> **v17 completed successfully, but its empirical conclusions are not treated as final.**
->
-> A post-run solver audit found that the intended eight-start SOLNP protection behaved largely like a one-reliable-start procedure. The seven random starts were typically boundary-heavy and often nonconvergent. A repaired 20-episode validation found materially better MVSK optima in 4/20 episodes, including 3 severe improvements. A corrected v18 rerun is therefore required before the strategy results are interpreted as definitive.
+## Main finding
 
-This is exactly the kind of failure the audit layer is meant to catch. The v17 outputs remain useful for debugging and research design, but they should **not** be cited as final evidence for or against MVSK.
+The v17 protocol solved each MVSK problem with SOLNP from eight starts: one deterministic start and seven random starts. In every one of the 20 audited episodes, only the deterministic start converged (`convergence == 0`). All seven random starts failed to converge. The random starts were sparse and boundary-heavy, with a median of 39 weights at exactly zero, 2 weights at the 15% cap and an effective number of holdings of 8.26. In practice the procedure was a single-start optimizer.
+
+The audit reconstructed the saved objective for 20 stratified episodes exactly (maximum utility error 0) and re-solved each with 20 strictly interior feasible starts, of which only converged solutions could be selected. All 20 interior starts converged in every episode. The interior starts found a better optimum, or materially different weights, in 5 of the 20 episodes:
+
+| Episode | Design | Date | N | v17 utility | Repaired utility | Gain | Gain / \|utility\| | L1 weight change | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 | 5y/12m | 2019-01-04 | 20 | 0.03032 | 0.03050 | 1.84e-4 | 0.61% | 0.45 | severe |
+| 10 | 5y/12m | 2022-01-04 | 50 | -0.02231 | -0.01942 | 2.89e-3 | 12.95% | 0.48 | severe |
+| 11 | 5y/12m | 2015-01-02 | 100 | 0.13589 | 0.13677 | 8.74e-4 | 0.64% | 0.64 | severe |
+| 14 | 5y/6m | 2024-01-08 | 20 | -0.11214 | -0.11207 | 6.41e-5 | 0.06% | 0.002 | material gain, same weights |
+| 16 | 5y/6m | 2020-01-06 | 50 | 0.06325 | 0.06327 | 2.65e-5 | 0.04% | 0.39 | different weights, gain below threshold |
+
+A gain is material when it exceeds max(1e-5, 0.0005 × |v17 utility|) and severe when it exceeds ten times that threshold. The validator flags materially different weights in episodes 8, 10, 11 and 16. In each of them the largest single-weight change is about 0.15, a full position at the cap. In total, 4 of 20 episodes had a material objective improvement, 3 of 20 a severe one, and 4 of 20 materially different weights. All three severe cases are in the 5y/12m design. The median utility gain across the 20 episodes is about 1e-8, so in most episodes the v17 single start did find the optimum.
+
+Two controls did not flag an implementation problem. A convex MV problem solved with `quadprog` solved successfully in 20 of 20 episodes and improved on the saved MV solution by at most 1.6e-6 in utility, and a local perturbation search around each repaired optimum found no further improvement (best change -2.5e-7).
+
+The verdict is a fail for the v17 multistart protocol. This does not show that the economic conclusion reverses. It shows that v17 cannot be treated as a definitive test because the numerical search was weaker than intended.
 
 ## Research question
 
-The main question is not simply "does MVSK work?" It is:
-
-> **How robust is the apparent benefit of higher-moment portfolio optimization to universe selection, estimator instability, transaction costs, out-of-sample design, and numerical optimization?**
-
-The project is designed as a stress test rather than as a new optimizer proposal.
+The project asks how robust any apparent benefit of higher-moment portfolio optimization is to universe selection, estimator instability, transaction costs, the out-of-sample design and numerical optimization. It is a stress test of an existing method, not a new optimizer.
 
 ## v17 experiment design
 
-The frozen v17 run uses:
+The figures in this section describe the v17 run as specified. They come from the run's own logs and are not reproduced by any file in this repository.
 
-- three train/hold designs: **3y/3m, 5y/6m, 5y/12m**
-- portfolio sizes **N = 20, 50, 100**
-- **U = 100 persistent universe tracks** per N
-- long-only, fully invested portfolios with a **15% single-name cap**
-- the locked `MVSK_EMP_XI2` higher-moment specification against MV and related controls
-- realized turnover/cost accounting
-- **19 placebo** perturbations
-- **5,000 bootstrap draws** for the final inference layer
-- exact serial-vs-parallel SOLNP verification
-- U-convergence diagnostics at multiple prefixes of the 100 universe tracks.
+The run used three train/hold designs (3y/3m, 5y/6m and 5y/12m) and portfolio sizes N = 20, 50 and 100, with 100 persistent random universe tracks per N. Portfolios were long-only and fully invested, with a 15% single-name cap. The locked `MVSK_EMP_XI2` higher-moment specification was compared with MV and related controls, with realized turnover and cost accounting, 19 placebo perturbations, 5,000 bootstrap draws for inference, a serial-versus-parallel SOLNP reproducibility check and U-convergence diagnostics at several prefixes of the 100 universe tracks.
 
-## Free-data point-in-time approximation
+Historical S&P 500 membership was reconstructed from exact effective dates and cached Yahoo Finance price histories. Preprocessing requested about 735 historical tickers, of which 595 survived, giving about 2,458,000 return rows, 20,940 membership snapshots and 46 cutoff dates. This is a free-data approximation, not CRSP-quality data. Tickers are not permanent security identifiers, some historical securities are missing from Yahoo, there is no CRSP-style delisting return, historical sector and market-cap data are incomplete, ADV60 is used as a liquidity and size proxy, and data availability can leave residual survivorship bias.
 
-The completed free-data run reconstructed historical S&P 500 membership using exact effective dates and cached Yahoo histories. Exact preprocessing contained approximately:
+## Corrective protocol
 
-- **735 historical tickers** requested from cache
-- **595 securities** surviving preprocessing
-- **2,458,000 return rows**
-- **20,940 membership snapshots**
-- **46 exact cutoff dates**.
+The audit implies the following changes before any full rerun: dense, strictly interior feasible starts in place of the boundary-heavy random starts; only `convergence == 0` solutions eligible for selection; per-start convergence and feasibility diagnostics saved with each fit; validation on a small pilot before a full U = 100 run. The economic and statistical specification should stay fixed so that any change in results can be attributed to the numerical correction. The corrected run (v18) is not part of this repository.
 
-This is intentionally labelled a **free-data approximation, not CRSP-quality data**. Important caveats remain: ticker is not a permanent security identifier. Some historical securities are missing from Yahoo. There is no authoritative CRSP-style `DLRET`. Historical sector and market-cap information is incomplete. ADV60 is used as a practical liquidity/size proxy. And historical data availability can create residual survivorship/data-availability bias.
-
-A later licensed-data replication would strengthen the academic version, but it is not required to debug or validate the numerical research design.
-
-## Solver audit: why v17 is not final
-
-The quick validation reproduced the saved v17 optimization state exactly, then replaced the original boundary-heavy random starts with strictly interior feasible starts.
-
-### Original start geometry
-
-Median across sampled random starts:
-
-- **39 exact-zero weights**
-- **2 weights at the 15% cap**
-- effective holdings: **8.26**.
-
-### Repaired interior starts
-
-Median across repaired starts:
-
-- **0 exact-zero weights**
-- **0 weights at the cap**
-- effective holdings: **35.88**
-- **20/20 starts converged** in the median episode.
-
-### 20-episode triage result
-
-- saved-vs-reconstructed utility error: **0**
-- episodes with material objective improvement: **4/20**
-- episodes with severe improvement: **3/20**
-- episodes with materially different weights: **4/20**
-- maximum utility improvement: **0.002889**
-- convex MV QP controls passed **20/20**
-- local perturbation search found no nearby improvement around the repaired optima.
-
-The audit verdict is therefore **FAIL** for the old multistart protocol: the repaired starts can locate meaningfully better nonconvex MVSK solutions. See [`results/solver_quick_validation/SUMMARY.txt`](results/solver_quick_validation/SUMMARY.txt) and [`docs/SOLVER_VALIDATION.md`](docs/SOLVER_VALIDATION.md).
-
-## What happens next
-
-v18 will change the numerical protocol before another full U=100 run:
-
-1. replace the boundary-heavy random-start generator with dense, strictly interior feasible starts
-2. permit only `convergence == 0` solutions to compete for the selected optimum
-3. save per-start convergence and feasibility diagnostics honestly
-4. validate the corrected optimizer on a small pilot first
-5. rerun the frozen U=100 experiment only after the pilot passes.
-
-The economic/statistical specification should otherwise remain fixed so that any change in results can be attributed to the numerical correction rather than to researcher discretion.
-
-## Reproducibility principle
-
-A finite feasible optimizer output is not treated as proof of optimality. For nonconvex MVSK problems, the project now requires convergence-aware multistart diagnostics and independent numerical controls before economic conclusions are accepted.
-
-## Repository layout
+## Files
 
 ```text
-docs/
-  SOLVER_VALIDATION.md
-
-results/solver_quick_validation/
-  SUMMARY.txt
-  episode_solver_validation.csv
+docs/SOLVER_VALIDATION.md                               audit method and interpretation
+results/solver_quick_validation/SUMMARY.txt             audit summary as written by the validator
+results/solver_quick_validation/episode_solver_validation.csv   one row per audited episode
 ```
 
-Large raw data caches and full backtest checkpoint trees are intentionally not committed.
+The CSV has one row per episode with the v17 and repaired utilities, the material and severe thresholds, weight differences, a projected-gradient residual, the local perturbation result, feasibility checks (weights sum to one within 1e-10, all weights in [0, 0.15]) and a status column (`PASS`, `WARN` or `FAIL_MATERIAL_BETTER_BASIN`).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
