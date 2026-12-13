@@ -1,0 +1,23 @@
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data caches and backtest checkpoints are not committed
+data/
+cache/
+checkpoints/
+*.rds
+*.parquet
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/
