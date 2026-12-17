@@ -1,5 +1,7 @@
 # MVSK out-of-sample portfolio optimization: v17 solver audit
 
+> **Superseded.** This audit led to the corrected v18 study and the v19 follow-up, now at **[tonykark1/mvsk-vs-mean-variance-oos](https://github.com/tonykark1/mvsk-vs-mean-variance-oos)**. This repository is archived and kept for the record.
+
 This repository documents a numerical audit of a completed out-of-sample backtest (v17) that compares mean-variance-skewness-kurtosis (MVSK) portfolio optimization with mean-variance (MV) and related controls on S&P 500 stocks. The audit found that the multistart safeguard of the nonconvex MVSK optimizer was much weaker than intended. The v17 strategy results are therefore not reported here and should not be cited as evidence for or against MVSK.
 
 The repository contains the audit write-up and its outputs only. The backtest code, the data cache and the v17 checkpoints are not included, so the numbers below can be checked against the committed CSV but cannot be regenerated from this repository.
